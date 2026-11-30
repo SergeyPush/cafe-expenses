@@ -1,69 +1,45 @@
-# React + TypeScript + Vite
+# Termos Cafe Report
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Форма ежедневного кассового отчёта кафе. Отчёт сохраняется в Postgres (Neon) и отправляется в Telegram-группу.
 
-Currently, two official plugins are available:
+**Стек:** React 19 + Vite + Tailwind, Vercel Functions (`api/`), Neon Postgres, Telegram Bot API.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Как работает
 
-## Expanding the ESLint configuration
+- `POST /api/reports` — проверяет отчёт, сохраняет в таблицу `reports`, шлёт сводку в Telegram.
+  Если Telegram недоступен, отчёт всё равно сохраняется (пользователь видит предупреждение).
+- `GET /api/reports/last-income` — приход из последнего отправленного отчёта.
+  Показывается как «Сума за вчорашній день» и подставляется в «Сума на початок дня» (можно изменить).
+- Каждая отправка — новая строка; даты могут повторяться. Последний отчёт = наибольший `id`.
+- В `reports` также лежит архив из старой Google-таблицы (заполнены `sheet_row`, `comment_raw`).
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Переменные окружения
 
-```js
-export default tseslint.config([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+Скопировать `.env.example` в `.env`. Те же переменные — в Vercel → Settings → Environment Variables.
 
-      // Remove tseslint.configs.recommended and replace with this
-      ...tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      ...tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      ...tseslint.configs.stylisticTypeChecked,
+| Переменная           | Что это                                   |
+| -------------------- | ----------------------------------------- |
+| `DATABASE_URL`       | Строка подключения Neon (pooled)          |
+| `TELEGRAM_BOT_TOKEN` | Токен бота от @BotFather                  |
+| `TELEGRAM_CHAT_ID`   | ID группы для отчётов                     |
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Команды
+
+```sh
+npm install
+npm run dev        # форма + /api локально (Vite-плагин, Vercel CLI не нужен)
+npm test           # тесты (БД и Telegram замоканы, секреты не нужны)
+npm run lint
+npm run build      # проверка типов + сборка
+
+npm run db:init    # создать таблицы (идемпотентно)
+npm run db:import  # залить архив из data/sheets-export.json — только ДО первого отчёта со страницы
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+`db:import` вставляет архив в порядке строк таблицы, чтобы `id` шли по хронологии.
+После появления отчётов со страницы скрипт откажется добавлять новые архивные строки.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Деплой
 
-export default tseslint.config([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+Vercel деплоит автоматически: ветки — preview, `master` — production.
+CI (GitHub Actions) на каждый PR и push в `master` запускает lint, тесты и сборку.
