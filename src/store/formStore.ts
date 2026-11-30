@@ -52,6 +52,30 @@ export const isFormEmpty = (s: Pick<FormStore, "formData" | "expenses">) =>
   !s.formData.dailyIncome &&
   s.expenses.every((e) => !e.amount && !e.description);
 
+/**
+ * v0 -> v1 storage migration. Keeps staff's unsent draft; only drops totalExpenses
+ * and replaces categories not in the list (v0 default "Закупка Продуктов" wasn't).
+ */
+export function migrateFormState(persisted: unknown): Pick<FormStore, "formData" | "expenses"> {
+  const old = (persisted ?? {}) as { formData?: Partial<FormData>; expenses?: Partial<Expense>[] };
+  const initial = getInitialFormData();
+  const formData: FormData = {
+    date: typeof old.formData?.date === "string" ? old.formData.date : initial.date,
+    startingCash: String(old.formData?.startingCash ?? ""),
+    dailyIncome: String(old.formData?.dailyIncome ?? ""),
+  };
+  const expenses: Expense[] = (Array.isArray(old.expenses) ? old.expenses : []).map((e) => ({
+    ...newExpense(),
+    ...(typeof e.id === "number" ? { id: e.id } : {}),
+    category: (CATEGORIES as readonly string[]).includes(e.category ?? "")
+      ? (e.category as string)
+      : DEFAULT_CATEGORY,
+    description: String(e.description ?? ""),
+    amount: String(e.amount ?? ""),
+  }));
+  return { formData, expenses: expenses.length ? expenses : [newExpense()] };
+}
+
 export const useFormStore = create<FormStore>()(
   persist(
     (set) => ({
@@ -75,29 +99,9 @@ export const useFormStore = create<FormStore>()(
     {
       name: "cafe-expenses-form-storage",
       storage: createJSONStorage(() => localStorage),
-      // v1: dropped totalExpenses, fixed default category — discard old drafts
+      // v1: dropped totalExpenses, fixed default category
       version: 1,
-      // Keep staff's unsent draft from v0; only drop totalExpenses and fix invalid categories
-      // (v0 default "Закупка Продуктов" wasn't in the list)
-      migrate: (persisted) => {
-        const old = (persisted ?? {}) as { formData?: Partial<FormData>; expenses?: Partial<Expense>[] };
-        const initial = getInitialFormData();
-        const formData: FormData = {
-          date: typeof old.formData?.date === "string" ? old.formData.date : initial.date,
-          startingCash: String(old.formData?.startingCash ?? ""),
-          dailyIncome: String(old.formData?.dailyIncome ?? ""),
-        };
-        const expenses: Expense[] = (Array.isArray(old.expenses) ? old.expenses : []).map((e) => ({
-          ...newExpense(),
-          ...(typeof e.id === "number" ? { id: e.id } : {}),
-          category: (CATEGORIES as readonly string[]).includes(e.category ?? "")
-            ? (e.category as string)
-            : DEFAULT_CATEGORY,
-          description: String(e.description ?? ""),
-          amount: String(e.amount ?? ""),
-        }));
-        return { formData, expenses: expenses.length ? expenses : [newExpense()] };
-      },
+      migrate: (persisted) => migrateFormState(persisted),
       // Untouched draft from a previous day -> move it to today
       onRehydrateStorage: () => (state) => {
         if (state && isFormEmpty(state) && state.formData.date !== todayLocal()) {

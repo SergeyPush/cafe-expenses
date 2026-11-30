@@ -3,6 +3,8 @@
 // Idempotent: re-running updates rows by sheet_row.
 import { readFileSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
+// .ts extension: script runs directly in Node (type stripping), no bundler to resolve it
+import { num, parseComment } from "./sheets-parse.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
@@ -14,21 +16,6 @@ const [header, ...rows] = (JSON.parse(readFileSync(file, "utf8")) as { values: s
 const expected = ["Date", "Starting Cash", "Daily Income", "Total Expences", "Comment"];
 if (expected.some((h, i) => header[i] !== h)) throw new Error(`Unexpected header: ${header}`);
 
-// Sheet uses both "3728.5" and "3728,5"
-const num = (s: string) => Number(String(s).trim().replace(",", "."));
-
-// "Cat:  desc - 100; Cat2:   - 50" -> [{category, description, amount}]; empty "- null" rows are skipped
-function parseComment(c: string) {
-  if (!c.trim()) return [];
-  return c.split("; ").flatMap((part) => {
-    const colon = part.indexOf(":");
-    const rest = part.slice(colon + 1);
-    const dash = rest.lastIndexOf(" - "); // last one: descriptions may contain " - "
-    const amount = num(rest.slice(dash + 3));
-    if (colon < 0 || dash < 0 || !Number.isFinite(amount)) return [];
-    return [{ category: part.slice(0, colon).trim(), description: rest.slice(0, dash).trim(), amount }];
-  });
-}
 
 const records = rows.map((r, i) => ({
   sheet_row: i + 2,

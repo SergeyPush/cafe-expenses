@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "db:init": "node --env-file=.env scripts/db-init.ts",
-    "db:import": "node --env-file=.env scripts/import-sheets.ts"
+    "db:import": "node --env-file=.env scripts/import-sheets.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
@@ -35,7 +37,8 @@
     "rollup": "^4.50.1",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.39.1",
-    "vite": "^7.1.2"
+    "vite": "^7.1.2",
+    "vitest": "^5.1.2"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "*",
