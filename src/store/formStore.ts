@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { DEFAULT_CATEGORY } from "../../shared/report";
+import { CATEGORIES, DEFAULT_CATEGORY } from "../../shared/report";
 
 // Form keeps raw input strings; they're parsed to numbers on submit
 export interface Expense {
@@ -77,7 +77,27 @@ export const useFormStore = create<FormStore>()(
       storage: createJSONStorage(() => localStorage),
       // v1: dropped totalExpenses, fixed default category — discard old drafts
       version: 1,
-      migrate: () => ({ formData: getInitialFormData(), expenses: [newExpense()] }),
+      // Keep staff's unsent draft from v0; only drop totalExpenses and fix invalid categories
+      // (v0 default "Закупка Продуктов" wasn't in the list)
+      migrate: (persisted) => {
+        const old = (persisted ?? {}) as { formData?: Partial<FormData>; expenses?: Partial<Expense>[] };
+        const initial = getInitialFormData();
+        const formData: FormData = {
+          date: typeof old.formData?.date === "string" ? old.formData.date : initial.date,
+          startingCash: String(old.formData?.startingCash ?? ""),
+          dailyIncome: String(old.formData?.dailyIncome ?? ""),
+        };
+        const expenses: Expense[] = (Array.isArray(old.expenses) ? old.expenses : []).map((e) => ({
+          ...newExpense(),
+          ...(typeof e.id === "number" ? { id: e.id } : {}),
+          category: (CATEGORIES as readonly string[]).includes(e.category ?? "")
+            ? (e.category as string)
+            : DEFAULT_CATEGORY,
+          description: String(e.description ?? ""),
+          amount: String(e.amount ?? ""),
+        }));
+        return { formData, expenses: expenses.length ? expenses : [newExpense()] };
+      },
       // Untouched draft from a previous day -> move it to today
       onRehydrateStorage: () => (state) => {
         if (state && isFormEmpty(state) && state.formData.date !== todayLocal()) {

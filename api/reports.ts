@@ -22,5 +22,5 @@ export const POST = handle(async (req) => {
     telegramError = "Звіт збережено, але не вдалося надіслати в Telegram";
   }
 
-  return json({ ...saved, telegramError } satisfies SaveReportResult & { telegramError?: string });
+  return json({ ...saved, telegramError } satisfies SaveReportResult);
 });

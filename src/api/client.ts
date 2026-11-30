@@ -15,7 +15,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const fetchLastIncome = () => request<LastIncome | null>("/api/reports/last-income");
 
 export const submitReport = (report: ReportInput) =>
-  request<SaveReportResult & { telegramError?: string }>("/api/reports", {
+  request<SaveReportResult>("/api/reports", {
     method: "POST",
     body: JSON.stringify(report),
   });

@@ -47,6 +47,7 @@ export interface SaveReportResult {
   id: number;
   totalExpenses: number;
   endingCash: number;
+  telegramError?: string; // set when report is saved but Telegram notification failed
 }
 
 // Round to cents to avoid float noise like 0.1 + 0.2
@@ -61,8 +62,12 @@ export const calcEndingCash = (r: ReportInput) =>
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+// Round-trip check: Date.parse("2026-02-31") silently rolls over to March, so compare back
 export const isValidDate = (s: unknown): s is string =>
-  typeof s === "string" && DATE_RE.test(s) && !Number.isNaN(Date.parse(s));
+  typeof s === "string" &&
+  DATE_RE.test(s) &&
+  !Number.isNaN(Date.parse(s)) &&
+  new Date(s).toISOString().slice(0, 10) === s;
 
 // Positive finite amount: zero is rejected (as in the original form)
 const isMoney = (n: unknown): n is number =>
