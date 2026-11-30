@@ -1,148 +1,76 @@
 import { Plus, X, Calculator, Coffee, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchPreviousExpenses } from "../api/webhook-api";
+import { fetchLastIncome, submitReport } from "../api/client";
 import { useFormStore } from "../store/formStore";
+import { CATEGORIES, calcEndingCash, validateReport } from "../../shared/report";
+import type { ReportInput } from "../../shared/report";
+
+// "" -> NaN so validation reports the empty field
+const toNumber = (s: string) => (s.trim() === "" ? NaN : Number(s));
+
+const inputCls =
+  "w-full px-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-colors";
+const cellInputCls =
+  "w-full px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-amber-500 focus:border-amber-500";
 
 function AppForm() {
-  const {
-    formData,
-    expenses,
-    setFormData,
-    addExpense,
-    removeExpense,
-    updateExpense,
-    clearForm,
-  } = useFormStore();
+  const { formData, expenses, setFormData, addExpense, removeExpense, updateExpense, clearForm } =
+    useFormStore();
 
-  const [previousExpenses, setPreviousExpenses] = useState<number | null>(null);
-
-  const webhookUrlEnv = import.meta.env.DEV
-    ? import.meta.env.VITE_DEV_WEBHOOK_URL
-    : import.meta.env.VITE_PROD_WEBHOOK_URL;
-
+  const [lastIncome, setLastIncome] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [webhookUrl] = useState(webhookUrlEnv);
 
+  // Same as before (n8n): once on page load, show last submitted report's daily income
   useEffect(() => {
-    const loadPreviousExpenses = async () => {
-      const previous = await fetchPreviousExpenses();
-      setPreviousExpenses(previous || null);
-    };
-
-    loadPreviousExpenses();
+    fetchLastIncome()
+      .then((r) => setLastIncome(r?.dailyIncome ?? null))
+      .catch((e) => console.error("Error fetching last income:", e));
   }, []);
 
-  const categories = [
-    "Закупка Продуктів",
-    "Закупка Десертів",
-    "Закупка Молока",
-    "Закупка Кави",
-    "Закупка Посуду",
-    "ЗП, Відсоток",
-    "Сендвічі, Салати",
-    "Горішки, Брауні",
-    "Таксі",
-    "Вода",
-    "Оренда",
-    "Реклама",
-    "Комуналка",
-    "Інше",
-  ];
+  // Form strings -> API payload. Fully empty rows are ignored (a day may have no expenses).
+  const buildReport = (): ReportInput => ({
+    date: formData.date,
+    startingCash: toNumber(formData.startingCash),
+    dailyIncome: toNumber(formData.dailyIncome),
+    expenses: expenses
+      .filter((e) => e.amount.trim() !== "" || e.description.trim() !== "")
+      .map((e) => ({ category: e.category, description: e.description, amount: toNumber(e.amount) })),
+  });
 
-  const handleInputChange = (field: string, value: string) => {
-    setFormData({ [field]: value });
-  };
-
-  const addExpenseRow = () => {
-    const newExpense = {
-      id: Date.now(),
-      category: "Закупка Продуктів",
-      description: "",
-      amount: "",
-    };
-    addExpense(newExpense);
-  };
-
-  const removeExpenseRow = (id: number) => {
-    if (expenses.length > 1) {
-      removeExpense(id);
-    }
-  };
-
-  const handleUpdateExpense = (id: number, field: string, value: string) => {
-    updateExpense(id, field, value);
-  };
-
-  const calculateTotal = () => {
-    return (
-      (parseFloat(formData.startingCash) || 0) +
-      (parseFloat(formData.dailyIncome) || 0) -
-      expenses.reduce((sum, expense) => {
-        return sum + (parseFloat(expense.amount) || 0);
-      }, 0)
-    );
-  };
+  // Live total; NaN fields count as 0 while typing
+  const endingCash = (() => {
+    const r = buildReport();
+    const z = (n: number) => (Number.isFinite(n) ? n : 0);
+    return calcEndingCash({
+      ...r,
+      startingCash: z(r.startingCash),
+      dailyIncome: z(r.dailyIncome),
+      expenses: r.expenses.map((e) => ({ ...e, amount: z(e.amount) })),
+    });
+  })();
 
   const handleSave = async () => {
-    // Validation
-    // if (!formData.date || !formData.startingCash) {
-    //   // return;
-    // }
-    console.log(formData);
-
-    const incompleteExpenses = expenses.filter(
-      (expense) => parseFloat(expense.amount) < 1.0
-    );
-    console.log(incompleteExpenses);
-
-    if (
-      incompleteExpenses.length > 0 ||
-      !parseFloat(formData.dailyIncome) ||
-      !parseFloat(formData.startingCash)
-    ) {
+    // Same validation as the server; message kept from the original version
+    const v = validateReport(buildReport());
+    if (!v.ok) {
       alert("Потрібно заповнити всі поля!");
       return;
     }
 
-    const reportData = {
-      date: formData.date,
-      startingCash: parseFloat(formData.startingCash),
-      dailyIncome: parseFloat(formData.dailyIncome),
-      expenses: expenses.map((expense) => ({
-        category: expense.category,
-        description: expense.description,
-        amount: parseFloat(expense.amount),
-      })),
-      totalExpenses: calculateTotal(),
-    };
-
     setIsLoading(true);
-
     try {
-      const response = await fetch(webhookUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(reportData),
-      });
-
-      if (response.ok) {
-        alert(
-          `Звіт успішно відправлено!\nЗагальна сума: ${calculateTotal().toFixed(
-            2
-          )}`
-        );
-        // Clear form after successful submission
-        clearForm();
-      } else {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-    } catch (error: any) {
-      console.error("Error sending report:", error);
+      const res = await submitReport(v.report);
+      // Same success message as before; extra line only if Telegram failed (report is saved anyway)
       alert(
-        `Failed to send report: ${error.message}\n\nPlease check your webhook URL and try again.`
+        `Звіт успішно відправлено!\nЗагальна сума: ${res.endingCash.toFixed(2)}` +
+          (res.telegramError ? `\n\n${res.telegramError}` : "")
       );
+      // Clear form after successful submission
+      clearForm();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      console.error("Error sending report:", e);
+      alert(`Failed to send report: ${message}\n\nPlease check your webhook URL and try again.`);
     } finally {
       setIsLoading(false);
     }
@@ -155,9 +83,7 @@ function AppForm() {
         <div className="bg-white rounded-t-xl shadow-sm p-3 sm:p-4 border-b border-gray-200">
           <div className="flex items-center gap-2 sm:gap-3">
             <Coffee className="text-amber-600" size={28} />
-            <h1 className="text-xl sm:text-2xl font-bold text-gray-800">
-              Termos Cafe Report
-            </h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Termos Cafe Report</h1>
           </div>
         </div>
 
@@ -166,14 +92,12 @@ function AppForm() {
           <div className="p-3 sm:p-5 border-b border-gray-200">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Дата Звіту
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Дата Звіту</label>
                 <input
                   type="date"
                   value={formData.date}
-                  onChange={(e) => handleInputChange("date", e.target.value)}
-                  className="w-full px-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-colors"
+                  onChange={(e) => setFormData({ date: e.target.value })}
+                  className={inputCls}
                   required
                 />
               </div>
@@ -182,40 +106,32 @@ function AppForm() {
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Сума на початок дня
                 </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    value={formData.startingCash}
-                    onChange={(e) =>
-                      handleInputChange("startingCash", e.target.value)
-                    }
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
-                    className="w-full px-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                    required
-                  />
-                </div>
+                <input
+                  type="number"
+                  value={formData.startingCash}
+                  onChange={(e) => setFormData({ startingCash: e.target.value })}
+                  placeholder="0.00"
+                  step="0.01"
+                  min="0"
+                  className={inputCls}
+                  required
+                />
               </div>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2 mt-4">
                 Прихід за день грн.
               </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  value={formData.dailyIncome}
-                  onChange={(e) =>
-                    handleInputChange("dailyIncome", e.target.value)
-                  }
-                  placeholder="0.00"
-                  step="0.01"
-                  min="0"
-                  className="w-full px-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                  required
-                />
-              </div>
+              <input
+                type="number"
+                value={formData.dailyIncome}
+                onChange={(e) => setFormData({ dailyIncome: e.target.value })}
+                placeholder="0.00"
+                step="0.01"
+                min="0"
+                className={inputCls}
+                required
+              />
             </div>
           </div>
 
@@ -224,7 +140,7 @@ function AppForm() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 sm:mb-6 gap-3">
               <h2 className="text-lg font-semibold text-gray-800">Витрати</h2>
               <button
-                onClick={addExpenseRow}
+                onClick={addExpense}
                 className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-green-600 text-white text-sm sm:text-base rounded-lg hover:bg-green-700 transition-colors shadow-sm cursor-pointer w-full sm:w-auto justify-center"
               >
                 <Plus size={18} />
@@ -247,28 +163,19 @@ function AppForm() {
                       <th className="px-2 sm:px-3 py-2 sm:py-3 text-left text-xs sm:text-sm font-semibold text-gray-700 w-2/12">
                         Сума
                       </th>
-                      <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-xs sm:text-sm font-semibold text-gray-700 w-1/12"></th>
+                      <th className="px-1 sm:px-2 py-2 sm:py-3 w-1/12"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
                     {expenses.map((expense) => (
-                      <tr
-                        key={expense.id}
-                        className="hover:bg-white transition-colors"
-                      >
+                      <tr key={expense.id} className="hover:bg-white transition-colors">
                         <td className="px-1 sm:px-2 py-2 sm:py-3">
                           <select
                             value={expense.category}
-                            onChange={(e) =>
-                              handleUpdateExpense(
-                                expense.id,
-                                "category",
-                                e.target.value
-                              )
-                            }
-                            className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-amber-500 focus:border-amber-500 bg-white"
+                            onChange={(e) => updateExpense(expense.id, "category", e.target.value)}
+                            className={`${cellInputCls} bg-white`}
                           >
-                            {categories.map((category) => (
+                            {CATEGORIES.map((category) => (
                               <option key={category} value={category}>
                                 {category}
                               </option>
@@ -280,41 +187,29 @@ function AppForm() {
                             type="text"
                             value={expense.description}
                             onChange={(e) =>
-                              handleUpdateExpense(
-                                expense.id,
-                                "description",
-                                e.target.value
-                              )
+                              updateExpense(expense.id, "description", e.target.value)
                             }
                             placeholder="Опис..."
-                            className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                            className={cellInputCls}
                           />
                         </td>
                         <td className="px-1 sm:px-3 py-2">
-                          <div className="relative">
-                            <input
-                              type="number"
-                              value={expense.amount}
-                              onChange={(e) =>
-                                handleUpdateExpense(
-                                  expense.id,
-                                  "amount",
-                                  e.target.value
-                                )
-                              }
-                              placeholder="0.00"
-                              step="0.01"
-                              min="0"
-                              className="w-full px-1.5 sm:px-2 py-1.5 sm:py-2 text-xs sm:text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-                            />
-                          </div>
+                          <input
+                            type="number"
+                            value={expense.amount}
+                            onChange={(e) => updateExpense(expense.id, "amount", e.target.value)}
+                            placeholder="0.00"
+                            step="0.01"
+                            min="0"
+                            className={cellInputCls}
+                          />
                         </td>
                         <td className="px-1 py-2 sm:py-3 text-center">
                           <button
-                            onClick={() => removeExpenseRow(expense.id)}
+                            onClick={() => removeExpense(expense.id)}
                             disabled={expenses.length === 1}
                             className="p-1.5 sm:p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Remove expense"
+                            title="Видалити"
                           >
                             <X size={14} className="sm:w-4 sm:h-4" />
                           </button>
@@ -327,31 +222,24 @@ function AppForm() {
             </div>
 
             <div className="flex flex-col sm:flex-row justify-end gap-3 sm:gap-4 mt-4 sm:mt-6">
-              {previousExpenses && (
+              {/* Last submitted report's daily income (unchanged from n8n version) */}
+              {lastIncome ? (
                 <div className="bg-gradient-to-r from-green-500 to-green-600 text-white p-3 sm:p-4 rounded-lg shadow-lg">
                   <div className="flex items-center gap-2 mb-1">
                     <Calculator size={16} className="sm:w-[18px] sm:h-[18px]" />
-                    <span className="text-xs sm:text-sm font-medium">
-                      Сума за вчорашній день
-                    </span>
+                    <span className="text-xs sm:text-sm font-medium">Сума за вчорашній день</span>
                   </div>
-                  <div className="text-xl sm:text-2xl font-bold">
-                    {previousExpenses.toFixed(2)} грн.
-                  </div>
+                  <div className="text-xl sm:text-2xl font-bold">{lastIncome.toFixed(2)} грн.</div>
                 </div>
-              )}
+              ) : null}
 
               {/* Total Section */}
               <div className="bg-gradient-to-r from-amber-500 to-orange-500 text-white p-3 sm:p-4 rounded-lg shadow-lg">
                 <div className="flex items-center gap-2 mb-1">
                   <Calculator size={16} className="sm:w-[18px] sm:h-[18px]" />
-                  <span className="text-xs sm:text-sm font-medium">
-                    Сума на кінець дня
-                  </span>
+                  <span className="text-xs sm:text-sm font-medium">Сума на кінець дня</span>
                 </div>
-                <div className="text-xl sm:text-2xl font-bold">
-                  {calculateTotal().toFixed(2)} грн.
-                </div>
+                <div className="text-xl sm:text-2xl font-bold">{endingCash.toFixed(2)} грн.</div>
               </div>
             </div>
 
