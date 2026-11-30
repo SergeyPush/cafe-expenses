@@ -1,4 +1,4 @@
-import { Plus, X, Calculator, Coffee, Trash2 } from "lucide-react";
+import { Plus, X, Calculator, Coffee, Trash2, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { fetchLastIncome, submitReport } from "../api/client";
 import { prefillStartingCash, useFormStore } from "../store/formStore";
@@ -193,17 +193,25 @@ function AppForm() {
                     {expenses.map((expense) => (
                       <tr key={expense.id} className="hover:bg-white transition-colors">
                         <td className="px-1 sm:px-2 py-2 sm:py-3">
-                          <select
-                            value={expense.category}
-                            onChange={(e) => updateExpense(expense.id, "category", e.target.value)}
-                            className={`${cellInputCls} bg-white`}
-                          >
-                            {CATEGORIES.map((category) => (
-                              <option key={category} value={category}>
-                                {category}
-                              </option>
-                            ))}
-                          </select>
+                          {/* Native arrow hidden (appearance-none) and replaced with an icon
+                              that respects padding; pr-8 keeps text clear of the icon */}
+                          <div className="relative">
+                            <select
+                              value={expense.category}
+                              onChange={(e) => updateExpense(expense.id, "category", e.target.value)}
+                              className={`${cellInputCls} bg-white appearance-none pr-8 cursor-pointer`}
+                            >
+                              {CATEGORIES.map((category) => (
+                                <option key={category} value={category}>
+                                  {category}
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown
+                              size={16}
+                              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500"
+                            />
+                          </div>
                         </td>
                         <td className="px-1 sm:px-2 py-2 sm:py-3">
                           <input
