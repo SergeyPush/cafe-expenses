@@ -1,4 +1,6 @@
 // Pure parsing helpers for the Google Sheets import (no I/O, unit-tested)
+// .ts extension: imported by a script that runs directly in Node (type stripping)
+import { sumExpenses } from "../shared/report.ts";
 
 /** Sheet number cell -> number. Accepts "3728.5" and "3728,5"; empty -> NaN (not 0). */
 export const num = (s: string) => {
@@ -60,7 +62,7 @@ export function buildArchiveRecords(values: string[][]): ArchiveRecord[] {
       report_date: r[0] ?? "",
       starting_cash: num(r[1]),
       daily_income: num(r[2]),
-      total_expenses: Math.round(expenses.reduce((s, e) => s + e.amount, 0) * 100) / 100,
+      total_expenses: sumExpenses(expenses), // same rule as app reports
       ending_cash: num(r[3]), // sheet column "Total Expences" actually held ending cash
       expenses,
       comment_raw: r[4] ?? "",

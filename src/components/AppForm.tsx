@@ -93,7 +93,8 @@ function AppForm() {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       console.error("Error sending report:", e);
-      alert(`Failed to send report: ${message}\n\nPlease check your webhook URL and try again.`);
+      // Server message (e.g. validation error) + hint to retry; form data is kept
+      alert(`Не вдалося відправити звіт: ${message}\n\nСпробуйте ще раз.`);
     } finally {
       setIsLoading(false);
     }
@@ -115,8 +116,9 @@ function AppForm() {
           <div className="p-3 sm:p-5 border-b border-gray-200">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Дата Звіту</label>
+                <label htmlFor="report-date" className="block text-sm font-medium text-gray-700 mb-2">Дата Звіту</label>
                 <input
+                  id="report-date"
                   type="date"
                   value={formData.date}
                   onChange={(e) => setFormData({ date: e.target.value })}
@@ -126,10 +128,11 @@ function AppForm() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="starting-cash" className="block text-sm font-medium text-gray-700 mb-2">
                   Сума на початок дня
                 </label>
                 <input
+                  id="starting-cash"
                   type="number"
                   value={formData.startingCash}
                   onChange={(e) => setFormData({ startingCash: e.target.value })}
@@ -142,10 +145,11 @@ function AppForm() {
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2 mt-4">
+              <label htmlFor="daily-income" className="block text-sm font-medium text-gray-700 mb-2 mt-4">
                 Прихід за день грн.
               </label>
               <input
+                id="daily-income"
                 type="number"
                 value={formData.dailyIncome}
                 onChange={(e) => setFormData({ dailyIncome: e.target.value })}
@@ -197,6 +201,7 @@ function AppForm() {
                               that respects padding; pr-8 keeps text clear of the icon */}
                           <div className="relative">
                             <select
+                              aria-label="Категорія"
                               value={expense.category}
                               onChange={(e) => updateExpense(expense.id, "category", e.target.value)}
                               className={`${cellInputCls} bg-white appearance-none pr-8 cursor-pointer`}
@@ -215,6 +220,7 @@ function AppForm() {
                         </td>
                         <td className="px-1 sm:px-2 py-2 sm:py-3">
                           <input
+                            aria-label="Опис"
                             type="text"
                             value={expense.description}
                             onChange={(e) =>
@@ -226,6 +232,7 @@ function AppForm() {
                         </td>
                         <td className="px-1 sm:px-3 py-2">
                           <input
+                            aria-label="Сума"
                             type="number"
                             value={expense.amount}
                             onChange={(e) => updateExpense(expense.id, "amount", e.target.value)}
