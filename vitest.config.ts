@@ -5,9 +5,11 @@ import { defineConfig } from "vitest/config";
 process.env.TZ = "Europe/Kyiv";
 
 export default defineConfig({
+  // React 17+ JSX transform for component tests (no `import React` needed)
+  esbuild: { jsx: "automatic" },
   test: {
-    include: ["tests/**/*.test.ts"],
-    environment: "node",
+    include: ["tests/**/*.test.{ts,tsx}"],
+    environment: "node", // component tests switch to jsdom via file comment
     restoreMocks: true,
   },
 });
