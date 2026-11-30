@@ -1,0 +1,39 @@
+# Runs lint, tests and production build on every PR and on push to master.
+# Vercel deploys regardless — this is the gate that tells you something is broken.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+# Cancel previous run for the same branch/PR when a new commit is pushed
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # same as local; scripts rely on native TS type stripping
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # Tests mock DB and Telegram — no secrets needed
+      - name: Test
+        run: npm test
+
+      # tsc -b type-checks app, API, scripts and tests, then vite build
+      - name: Build
+        run: npm run build

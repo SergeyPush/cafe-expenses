@@ -22,3 +22,15 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# MCP config (contains n8n API key)
+.mcp.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local data exports (business data)
+data/
+.vercel
