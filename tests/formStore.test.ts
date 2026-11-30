@@ -1,6 +1,6 @@
 // Form store helpers: local date, empty check, v0 -> v1 draft migration
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isFormEmpty, migrateFormState, todayLocal } from "../src/store/formStore";
+import { isFormEmpty, migrateFormState, prefillStartingCash, todayLocal } from "../src/store/formStore";
 import { DEFAULT_CATEGORY } from "../shared/report";
 
 afterEach(() => vi.useRealTimers());
@@ -73,5 +73,21 @@ describe("migrateFormState (v0 -> v1)", () => {
     expect(s.formData.dailyIncome).toBe("");
     expect(s.expenses[0]).toMatchObject({ category: DEFAULT_CATEGORY, description: "", amount: "5" });
     expect(typeof s.expenses[0].id).toBe("number");
+  });
+});
+
+describe("prefillStartingCash", () => {
+  it("fills empty field with yesterday's sum", () => {
+    expect(prefillStartingCash("", 399)).toBe("399");
+    expect(prefillStartingCash("  ", 1982.5)).toBe("1982.5");
+  });
+
+  it("never overwrites a value the user typed", () => {
+    expect(prefillStartingCash("2401", 399)).toBe("2401");
+  });
+
+  it("leaves field empty when there is no previous sum", () => {
+    expect(prefillStartingCash("", null)).toBe("");
+    expect(prefillStartingCash("", 0)).toBe("");
   });
 });

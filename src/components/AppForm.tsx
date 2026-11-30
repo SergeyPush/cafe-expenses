@@ -1,7 +1,7 @@
 import { Plus, X, Calculator, Coffee, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { fetchLastIncome, submitReport } from "../api/client";
-import { useFormStore } from "../store/formStore";
+import { prefillStartingCash, useFormStore } from "../store/formStore";
 import { CATEGORIES, calcEndingCash, validateReport } from "../../shared/report";
 import type { ReportInput } from "../../shared/report";
 
@@ -20,12 +20,33 @@ function AppForm() {
   const [lastIncome, setLastIncome] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Same as before (n8n): once on page load, show last submitted report's daily income
-  useEffect(() => {
+  // Prefill empty "Сума на початок дня" with given value; user can still edit it
+  const applyPrefill = (income: number | null) => {
+    const current = useFormStore.getState().formData.startingCash;
+    const next = prefillStartingCash(current, income);
+    if (next !== current) setFormData({ startingCash: next });
+  };
+
+  // Load last submitted report's daily income ("Сума за вчорашній день") and prefill starting cash
+  const loadLastIncome = () =>
     fetchLastIncome()
-      .then((r) => setLastIncome(r?.dailyIncome ?? null))
+      .then((r) => {
+        const income = r?.dailyIncome ?? null;
+        setLastIncome(income);
+        applyPrefill(income);
+      })
       .catch((e) => console.error("Error fetching last income:", e));
+
+  useEffect(() => {
+    loadLastIncome();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Clear button: reset form, then prefill again from the value already shown
+  const handleClear = () => {
+    clearForm();
+    applyPrefill(lastIncome);
+  };
 
   // Form strings -> API payload. Fully empty rows are ignored (a day may have no expenses).
   const buildReport = (): ReportInput => ({
@@ -65,8 +86,10 @@ function AppForm() {
         `Звіт успішно відправлено!\nЗагальна сума: ${res.endingCash.toFixed(2)}` +
           (res.telegramError ? `\n\n${res.telegramError}` : "")
       );
-      // Clear form after successful submission
+      // Clear form after successful submission, then refresh "yesterday" from the report just sent
+      // (staff sometimes send yesterday's and today's reports one after another)
       clearForm();
+      loadLastIncome();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       console.error("Error sending report:", e);
@@ -260,7 +283,7 @@ function AppForm() {
                 )}
               </button>
               <button
-                onClick={clearForm}
+                onClick={handleClear}
                 disabled={isLoading}
                 className="px-8 py-3 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition-colors shadow-md hover:shadow-lg disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center gap-2 hover:cursor-pointer"
               >

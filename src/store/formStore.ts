@@ -46,6 +46,13 @@ const getInitialFormData = (): FormData => ({
   dailyIncome: "",
 });
 
+/**
+ * Value for "Сума на початок дня": prefilled from "Сума за вчорашній день",
+ * but never overwrites what the user already typed (field stays editable).
+ */
+export const prefillStartingCash = (current: string, lastIncome: number | null) =>
+  current.trim() === "" && lastIncome ? String(lastIncome) : current;
+
 // True if user hasn't typed anything yet
 export const isFormEmpty = (s: Pick<FormStore, "formData" | "expenses">) =>
   !s.formData.startingCash &&
